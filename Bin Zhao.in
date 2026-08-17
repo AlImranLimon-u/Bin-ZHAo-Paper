@@ -1,0 +1,51 @@
+go atlas
+#==========================================================================
+# Zhao et al., IEEE EDL 47(7), 1330 (2026) -- Fig. 2(d)
+# Reference vertical GaN SBD, WITHOUT junction termination extension
+# 90 um diameter Schottky anode directly on n--GaN drift layer.
+#
+# Build stage 1: MESH / REGION / ELECTRODE only.
+#==========================================================================
+
+# ---- geometry constants (um) ----
+set RANODE=45.0    # anode radius (90 um diameter, per Fig. 2 caption)
+set RMAX=90.0       # domain edge: 45 um margin beyond anode edge
+set TDRIFT=5.0      # n--GaN drift layer thickness (paper: 5 um, Si 1.5e16)
+set TSUB=3.0        # n+-GaN substrate -- thin proxy layer, not real wafer thickness
+set YSUB=8.0         # TDRIFT + TSUB
+
+#--------------------------------------------------------------------------
+# MESH  (cylindrical: x = radial coordinate r, anode centered at r = 0)
+#--------------------------------------------------------------------------
+mesh space.mult=1.0 cylindrical
+
+x.mesh loc=0.0       spac=2.0     # axis of symmetry, coarse (flat field here)
+x.mesh loc=40.0      spac=1.0
+x.mesh loc=44.0      spac=0.10
+x.mesh loc=$RANODE   spac=0.02    # anode edge -- field-crowding hot spot
+x.mesh loc=46.0      spac=0.10
+x.mesh loc=50.0      spac=1.0
+x.mesh loc=$RMAX     spac=5.0
+
+y.mesh loc=0.0        spac=0.01   # top surface / Schottky junction
+y.mesh loc=0.5        spac=0.05
+y.mesh loc=2.0        spac=0.20
+y.mesh loc=$TDRIFT    spac=0.20   # n-/n+ interface
+y.mesh loc=5.2        spac=0.05
+y.mesh loc=$YSUB      spac=0.50
+
+#--------------------------------------------------------------------------
+# REGION
+#--------------------------------------------------------------------------
+region num=1 material=GaN y.min=0.0     y.max=$TDRIFT   # n--GaN drift layer
+region num=2 material=GaN y.min=$TDRIFT y.max=$YSUB     # n+-GaN substrate (proxy)
+
+#--------------------------------------------------------------------------
+# ELECTRODE
+#--------------------------------------------------------------------------
+electrode name=anode   x.min=0.0 x.max=$RANODE y.min=0.0 y.max=0.0
+electrode name=cathode bottom
+
+save outf=sbd_no_jte_mesh.str
+tonyplot sbd_no_jte_mesh.str
+quit

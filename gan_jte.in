@@ -1,0 +1,155 @@
+go atlas
+title Vertical GaN p-n diode with single-zone JTE  (Duan et al., e-Prime 6 (2023) 100330)
+
+#=====================================================================
+#  STAGE 1 : baseline (no ET) + single-zone JTE, t_p sweep
+#
+#  Epi stack (paper, Section "Device design and simulation"):
+#     y = -0.000 .. 0.100 um : p++ GaN   (contact layer, 1e20)
+#     y =  0.100 .. 0.400 um : p+  GaN   (Mg 1e19, 300 nm)
+#     y =  0.400 .. 10.40 um : n-  GaN   (Si 7e15, 10 um drift)
+#     y = 10.400 .. 11.40 um : n+  GaN   (Si 3e18, 1 um buffer)
+#
+#  Lateral (2-D cartesian, x=0 is the device centre / symmetry axis):
+#     x =  0 ..  30 um : anode (p++/p+ active area)
+#     x = 30 ..  90 um : JTE, 60 um long
+#     x = 90 .. 120 um : undoped GaN isolation region
+#
+#  JTE construction (single zone):
+#     top part of the 300 nm p-layer  -> undoped   ("fully compensated")
+#     bottom t_p of the p-layer       -> Mg 3e18   ("partially compensated p-")
+#
+#  CHANGE THESE TWO TOGETHER:  YPJ = 0.400 - TPJ
+#     t_p =  0 nm -> TPJ=0.000  YPJ=0.400   (comment out the JTE doping line)
+#     t_p = 20 nm -> TPJ=0.020  YPJ=0.380   expect ~1000 V
+#     t_p = 45 nm -> TPJ=0.045  YPJ=0.355   expect ~1840 V  (optimum)
+#     t_p = 60 nm -> TPJ=0.060  YPJ=0.340   expect ~1000 V
+#=====================================================================
+
+set TPJ=0
+set YPJ=0
+set TAG=tp00
+
+#---------------------------------------------------------------------
+# MESH
+#  fine in x at the anode edge (x=30) and the JTE outer edge (x=90)
+#  fine in y across the 300 nm p-layer (t_p is only tens of nm!)
+#---------------------------------------------------------------------
+mesh space.mult=1.0
+
+x.mesh loc=0.0    spac=2.0
+x.mesh loc=20.0   spac=1.5
+x.mesh loc=28.0   spac=0.30
+x.mesh loc=30.0   spac=0.05
+x.mesh loc=32.0   spac=0.30
+x.mesh loc=50.0   spac=1.5
+x.mesh loc=70.0   spac=1.5
+x.mesh loc=88.0   spac=0.30
+x.mesh loc=90.0   spac=0.05
+x.mesh loc=92.0   spac=0.30
+x.mesh loc=105.0  spac=2.0
+x.mesh loc=120.0  spac=3.0
+
+y.mesh loc=0.00   spac=0.010
+y.mesh loc=0.10   spac=0.008
+y.mesh loc=0.28   spac=0.004
+y.mesh loc=0.32   spac=0.002
+y.mesh loc=0.40   spac=0.002
+y.mesh loc=0.45   spac=0.010
+y.mesh loc=0.80   spac=0.050
+y.mesh loc=2.00   spac=0.250
+y.mesh loc=8.00   spac=0.400
+y.mesh loc=10.40  spac=0.150
+y.mesh loc=11.40  spac=0.300
+
+#---------------------------------------------------------------------
+# REGION / ELECTRODES
+#---------------------------------------------------------------------
+region  num=1 material=GaN x.min=0 x.max=120 y.min=0 y.max=11.4
+
+electrode name=anode   x.min=0 x.max=30 y.min=0 y.max=0
+electrode name=cathode bottom
+
+#---------------------------------------------------------------------
+# DOPING
+#  NOTE: Atlas doping statements are ADDITIVE. Anything not covered by a
+#  statement below stays undoped -> that is exactly how the "fully
+#  compensated" JTE layer and the isolation region are built here.
+#---------------------------------------------------------------------
+# n+ buffer
+doping uniform n.type conc=3.0e18 x.left=0   x.right=120 y.top=10.40 y.bottom=11.40
+# n- drift
+doping uniform n.type conc=7.0e15 x.left=0   x.right=120 y.top=0.400 y.bottom=10.40
+# p+ active layer (under the anode only)
+doping uniform p.type conc=1.0e19 x.left=0   x.right=30  y.top=0.100 y.bottom=0.400
+# p++ ohmic contact layer
+doping uniform p.type conc=1.0e20 x.left=0   x.right=30  y.top=0.000 y.bottom=0.100
+
+# ---- single-zone JTE: partially compensated p- of thickness t_p ----
+# ---- COMMENT OUT THIS LINE for the t_p = 0 baseline run          ----
+#doping uniform p.type conc=3.0e18 x.left=30  x.right=90  y.top=$YPJ y.bottom=0.400
+
+#---------------------------------------------------------------------
+# MATERIAL PARAMETERS (GaN)
+#---------------------------------------------------------------------
+material material=GaN eg300=3.42 permittivity=9.5 affinity=4.1 \
+        nc300=2.24e18 nv300=2.51e19 \
+        mun=1000 mup=20 vsatn=1.9e7 vsatp=1.0e7 \
+        taun0=1e-9 taup0=1e-9 augn=1e-31 augp=1e-31
+
+# Impact ionization: Chynoweth fit from Maeda et al., APL 115, 073503 (2019)
+#   alpha_n = 2.11e9 * exp(-3.689e7/E)   [1/cm]
+#   alpha_p = 4.39e6 * exp(-1.80e7 /E)   [1/cm]
+# (an1/an2 and bn1/bn2 set equal so EGRAN never matters)
+impact material=GaN selb \
+       an1=2.11e9 an2=2.11e9 bn1=3.689e7 bn2=3.689e7 \
+       ap1=4.39e6 ap2=4.39e6 bp1=1.80e7  bp2=1.80e7  \
+       betan=1.0 betap=1.0 egran=1.0e30
+
+#---------------------------------------------------------------------
+# MODELS
+#  incomplete ionization is intentionally OFF here: in reverse bias the
+#  JTE is depleted, so the acceptors are ionized anyway. Turn it on
+#  (models incomplete + material eab=0.17 edb=0.015) for forward I-V.
+#---------------------------------------------------------------------
+models material=GaN srh auger fldmob temperature=300 print
+
+output con.band val.band e.field band.param charge impact recomb flowlines
+
+#---------------------------------------------------------------------
+# SOLVER
+#---------------------------------------------------------------------
+method newton trap maxtraps=12 itlimit=30 climit=1e-4
+solve init
+
+# --- sanity check: dump the structure and look at the doping first ---
+save outf=gan_tp00_eq.str
+quit
+# tonyplot gan_tp45_eq.str
+
+#---------------------------------------------------------------------
+# REVERSE SWEEP TO BREAKDOWN
+#  anode = p-side, so reverse bias means V_anode < 0
+#  2-D Atlas gives A/um. Half-anode = 30 um -> area = 3e-7 cm^2 per um.
+#  Paper's criterion J = 3.33e-6 A/cm^2  ==>  I_anode = 1e-12 A/um
+#---------------------------------------------------------------------
+log outf=gan_tp00_rev.log
+
+solve vanode=-0.1
+solve vanode=-1.0
+solve vanode=-5.0
+solve vanode=-20.0
+
+curvetrace contr.name=anode contr.dir=-1 step.init=-20.0 \
+           nextst.ratio=1.15 minstep=1e-3 end.val=-1e-9 curr.cont
+solve curvetrace
+
+save outf=gan_tp00_bd.str
+log off
+
+# breakdown voltage at the paper's current criterion
+extract init infile="gan_tp45_rev.log"
+extract name="Vbr" x.val from curve(abs(v."anode"), abs(i."anode")) where y.val=1.0e-12
+
+tonyplot gan_tp45_rev.log
+quit
